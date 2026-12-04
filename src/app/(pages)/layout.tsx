@@ -165,7 +165,9 @@ export default function RootLayout({ children }: RootLayoutProps) {
               <PromoCouponBanner />
               <Navbar />
             </div>
-            <div className="flex flex-1 flex-col">{children}</div>
+            {/* Below lg the floating nav pill covers the bottom ~6rem. Pad the page's own root
+                (so the padding takes the page's background, no blank strip); the footer pads itself. */}
+            <div className="flex flex-1 flex-col max-lg:[&>*:last-child:not(:has(footer))]:pb-24">{children}</div>
           </div>
           <StickyNavigation />
           <ServiceWorkerRegister />

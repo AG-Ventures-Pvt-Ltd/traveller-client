@@ -56,7 +56,7 @@ export default function NavProgress() {
 
   return (
     <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[9999] h-[3px]">
-      <div className={`h-full rounded-r-full bg-gradient-to-r from-[#EEA0FF] via-[#FFD976] to-[#D0EF65] shadow-[0_0_6px_rgba(238,160,255,0.7)] ${state === 'loading' ? 'nav-progress-loading' : 'nav-progress-done'}`} />
+      <div className={`h-full rounded-r-full bg-[#D4A017] shadow-[0_0_6px_rgba(212,160,23,0.7)] ${state === 'loading' ? 'nav-progress-loading' : 'nav-progress-done'}`} />
     </div>
   );
 }

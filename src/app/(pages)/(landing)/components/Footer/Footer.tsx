@@ -63,7 +63,7 @@ const Footer = () => {
         }
     }
     return (
-        <footer className="flex flex-col gap-8 md:gap-12 pt-10 md:pt-16 pb-8 md:pb-8 w-full bg-neutral-900 border-t border-neutral-800">
+        <footer className="flex flex-col gap-8 md:gap-12 pt-10 md:pt-16 pb-28 lg:pb-8 w-full bg-neutral-900 border-t border-neutral-800">
             <div className="flex flex-col lg:flex-row justify-between gap-8 md:gap-16 px-5 md:px-9 max-w-[1520px] w-full mx-auto">
                 <div className="flex flex-col gap-4 md:gap-6 flex-1 max-w-full lg:max-w-sm px-3 md:px-0">
                     <h3 className="text-2xl md:text-3xl font-bold text-white">Wondrr</h3>
