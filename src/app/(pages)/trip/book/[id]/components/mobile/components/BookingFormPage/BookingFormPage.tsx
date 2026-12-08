@@ -24,6 +24,7 @@ import { useUpdateBooking } from './hooks/useUpdateBooking';
 import BookingBar from '@/app/(pages)/trip/common/ui/BookingBar';
 import { useDevice } from '@/common/hooks/useDevice';
 import SignupBonusStrip from '../../../SignupBonusStrip';
+import PhoneOtpModal from '@/common/components/composites/PhoneOtpModal';
 
 
 export type { BookingFormData };
@@ -64,7 +65,7 @@ export default function BookingFormPage({ tripId, batchId, onViewCoupons }: Book
         }
     );
 
-    const { handleContinue, isLoading: isBooking } = useCreateBooking(tripId)
+    const { handleContinue, isLoading: isBooking, phoneOtp } = useCreateBooking(tripId)
     const { handleUpdate } = useUpdateBooking(existingBookingId || '')
 
     // Keep a ref to always call the latest handleContinue without it being a useEffect dependency
@@ -159,6 +160,7 @@ export default function BookingFormPage({ tripId, batchId, onViewCoupons }: Book
                         <TripOverviewCard displayPrice={displayPrice} isFree={isFree} isLoading={isBooking} handleBookNowClick={() => handleButtonClick()}/>
                     </div>
                 </div>
+                <PhoneOtpModal {...phoneOtp} />
             </div>
         );
     }
@@ -200,6 +202,7 @@ export default function BookingFormPage({ tripId, batchId, onViewCoupons }: Book
                 />
             )}
             <BookingBar displayPrice={displayPrice} isFree={isFree} isLoading={isBooking} onBookNow={handleButtonClick} />
+            <PhoneOtpModal {...phoneOtp} />
         </div>
     );
 }

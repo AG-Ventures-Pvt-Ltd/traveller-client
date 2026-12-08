@@ -3,6 +3,9 @@ import usePostData from '@/services/usePostData';
 import { API_ENDPOINTS } from '@/common/constants/apiEndpoints';
 import { validators } from '@/common/utils/formValidators';
 import { useRouter, useSearchParams } from "next/navigation";
+import { useRef, useState } from 'react';
+import { notify } from '@/common/utils/notify';
+import { errorMessage, isPhoneUnverified, verifyPhoneOtp } from '@/common/components/composites/PhoneOtpModal';
 
 
 export function useCreateBooking(tripId: string) {
@@ -33,8 +36,21 @@ export function useCreateBooking(tripId: string) {
 
     const params = new URLSearchParams(searchParams.toString());
 
-    const createBookingMutation = usePostData<{ data: { bookingId: string; isFree?: boolean; orderId?: string } }>({
+    // WhatsApp OTP step: a paid booking is saved first (lead captured), then verified
+    // before review; a free one confirms on creation, so it is verified first and retried.
+    const [otpOpen, setOtpOpen] = useState(false);
+    const pending = useRef<{ bookingId?: string; payload?: Record<string, unknown> }>({});
+    const phoneToken = useRef<string>('');
+
+    const goToReview = (bookingId: string) => {
+        params.set("bookingId", bookingId);
+        params.set("step", "review");
+        router.push(`?${params.toString()}`);
+    };
+
+    const createBookingMutation = usePostData<{ data: { bookingId: string; isFree?: boolean; orderId?: string; needsPhoneVerification?: boolean } }>({
         url: API_ENDPOINTS.BOOKINGS.START,
+        enableNotifications: false,
         onSuccess: (data) => {
             // Free (₹0) bookings are already confirmed server-side — straight to confirmation.
             if (data?.data?.isFree && data.data.orderId) {
@@ -45,12 +61,37 @@ export function useCreateBooking(tripId: string) {
 
             localStorage.setItem(`booking_${tripId}`, newBookingId);
 
-            params.set("bookingId", newBookingId); 
-            params.set("step", "review"); 
-
-            router.push(`?${params.toString()}`);
+            if (data?.data?.needsPhoneVerification) {
+                pending.current = { bookingId: newBookingId };
+                setOtpOpen(true);
+                return;
+            }
+            goToReview(newBookingId);
+        },
+        onError: (error, variables) => {
+            if (isPhoneUnverified(error)) {
+                pending.current = { payload: variables };
+                setOtpOpen(true);
+                return;
+            }
+            notify.error(errorMessage(error, 'Something went wrong!'));
         },
     });
+
+    const phoneOtp = {
+        open: otpOpen,
+        phone,
+        onClose: () => setOtpOpen(false),
+        verifyOtp: async (otp: string) => {
+            phoneToken.current = await verifyPhoneOtp(phone, otp, pending.current.bookingId);
+        },
+        onVerified: () => {
+            setOtpOpen(false);
+            const { bookingId, payload } = pending.current;
+            if (payload) createBookingMutation.mutate({ ...payload, phoneToken: phoneToken.current });
+            else if (bookingId) goToReview(bookingId);
+        },
+    };
 
     const handleContinue = async () => {
         const newErrors: Record<string, string> = {
@@ -85,5 +126,5 @@ export function useCreateBooking(tripId: string) {
 
     };
 
-    return { handleContinue, isLoading: createBookingMutation.isPending };
+    return { handleContinue, isLoading: createBookingMutation.isPending, phoneOtp };
 }

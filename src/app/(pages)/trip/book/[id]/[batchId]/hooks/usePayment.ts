@@ -11,6 +11,7 @@ import { trackEvent, toGaItem, getGaIds } from "@/common/utils/analytics";
 import { openRazorpay } from "../services/razorpay";
 import { openCashfree } from "../services/cashfree";
 import type { Order, PaymentType } from "../services/types";
+import { isPhoneUnverified } from "@/common/components/composites/PhoneOtpModal";
 
 interface ApiResponse {
   data: Order;
@@ -32,9 +33,11 @@ interface WalletPaymentPayload {
 
 interface UsePaymentOptions {
   onWalletSuccess?: () => void;
+  /** Server answered 428: run the WhatsApp OTP step for this booking, then call startPayment again. */
+  onPhoneUnverified?: () => void;
 }
 
-export const usePayment = ({ onWalletSuccess }: UsePaymentOptions = {}) => {
+export const usePayment = ({ onWalletSuccess, onPhoneUnverified }: UsePaymentOptions = {}) => {
 
   const router = useRouter()
   const params = useParams();
@@ -97,6 +100,10 @@ export const usePayment = ({ onWalletSuccess }: UsePaymentOptions = {}) => {
       } as unknown as Record<string, unknown>) as ApiResponse;
       await openPayment(response.data, 'booking');
     } catch (error) {
+      if (isPhoneUnverified(error) && onPhoneUnverified) {
+        onPhoneUnverified();
+        return;
+      }
       logError({
         error: (error as Error).message,
         location: "traveller-client/src/app/trip/book/[id]/hooks/usePayment.ts",

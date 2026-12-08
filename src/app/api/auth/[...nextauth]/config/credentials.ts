@@ -29,11 +29,40 @@ export const credentialsProvider = CredentialsProvider({
       label: "Mode",
       type: "text"
     },
+    phone: {
+      label: "Phone",
+      type: "text"
+    },
   },
 
   authorize: async (credentials, req) => {
 
     const reqType = req?.headers?.origin == process.env.NEXT_PUBLIC_SUBDOMAIN! ? 'Host' : 'Traveler'
+
+    // WhatsApp OTP login branch (phone number instead of email)
+    if (credentials?.provider === 'whatsapp') {
+      if (!credentials.phone || !credentials.otp) {
+        throw new Error("Phone number and OTP are required!");
+      }
+      try {
+        const res = await axios.post(process.env.NEXT_PUBLIC_API_URL + '/api/client/v1/user/login/whatsapp/verify', {
+          phone: credentials.phone,
+          otp: credentials.otp,
+        });
+        const data = res.data.data;
+        return {
+          id: data.userId.toString(),
+          email: data.email,
+          name: data.fullName,
+          type: data.type,
+        } as unknown as NextAuthUser;
+      } catch (error) {
+        if (axios.isAxiosError(error)) {
+          throw new Error(error.response?.data?.message || "OTP verification failed");
+        }
+        throw new Error("Unexpected error during OTP verification");
+      }
+    }
 
     // OTP login branch
     if (credentials?.provider === 'otp' || credentials?.otp) {

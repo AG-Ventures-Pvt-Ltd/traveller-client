@@ -5,8 +5,7 @@ import { PhoneIcon } from '@phosphor-icons/react';
 import Button from '@/common/ui/Buttons/Button';
 import CustomInput from '@/common/ui/CustomInput';
 import { notify } from '@/common/utils/notify';
-import usePostData from '@/services/usePostData';
-import { API_ENDPOINTS } from '@/common/constants/apiEndpoints';
+import PhoneOtpModal, { verifyPhoneOtp } from '@/common/components/composites/PhoneOtpModal';
 
 interface PhoneNumberPromptPageProps {
     onDone: () => void; // called after saving or skipping
@@ -16,30 +15,17 @@ export default function PhoneNumberPromptPage({ onDone }: PhoneNumberPromptPageP
     const [phoneNumber, setPhoneNumber] = useState('');
     const [error, setError] = useState('');
 
-    const updatePhoneMutation = usePostData({
-        url: API_ENDPOINTS.USER.UPDATE_PHONE,
-        enableNotifications: false,
-    });
+    const [otpOpen, setOtpOpen] = useState(false);
 
-    const handleSubmit = async () => {
-        if (!phoneNumber.trim()) {
-            setError('Please enter your phone number');
+    // Saved by the verify call itself (logged-in user), so only a verified number is stored.
+    const handleSubmit = () => {
+        const mobile = phoneNumber.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+        if (!/^[6-9]\d{9}$/.test(mobile)) {
+            setError('Please enter a valid 10-digit mobile number');
             return;
         }
-        const phoneRegex = /^[0-9+\-\s()]{7,15}$/;
-        if (!phoneRegex.test(phoneNumber.trim())) {
-            setError('Please enter a valid phone number');
-            return;
-        }
-
-        try {
-            await updatePhoneMutation.mutateAsync({ phoneNumber: phoneNumber.trim() });
-            notify.success('Phone number saved!');
-            onDone();
-        } catch (err) {
-            const axiosError = err as { response?: { data?: { message?: string } } };
-            setError(axiosError?.response?.data?.message || 'Failed to save phone number');
-        }
+        setPhoneNumber(mobile);
+        setOtpOpen(true);
     };
 
     return (
@@ -72,11 +58,21 @@ export default function PhoneNumberPromptPage({ onDone }: PhoneNumberPromptPageP
                     type="button"
                     fullWidth
                     onClick={handleSubmit}
-                    disabled={updatePhoneMutation.isPending}
                 >
-                    {updatePhoneMutation.isPending ? 'Saving...' : 'Save Phone Number'}
+                    Verify on WhatsApp
                 </Button>
             </div>
+            <PhoneOtpModal
+                open={otpOpen}
+                phone={phoneNumber}
+                onClose={() => setOtpOpen(false)}
+                verifyOtp={(otp) => verifyPhoneOtp(phoneNumber, otp)}
+                onVerified={() => {
+                    setOtpOpen(false);
+                    notify.success('Phone number verified!');
+                    onDone();
+                }}
+            />
         </div>
     );
 }

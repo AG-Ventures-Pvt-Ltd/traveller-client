@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useState } from 'react';
+import PhoneOtpModal, { verifyPhoneOtp } from '@/common/components/composites/PhoneOtpModal';
 import { useGetData } from '@/services/useGetData';
 import { API_ENDPOINTS } from '@/common/constants/apiEndpoints';
 import { ReviewSkeleton } from '../../BookingStepSkeletons';
@@ -27,7 +28,8 @@ export default function ReviewInfo({}) {
         staleTime: 0,
     })
 
-    const { startPayment } = usePayment()
+    const [otpOpen, setOtpOpen] = useState(false);
+    const { startPayment } = usePayment({ onPhoneUnverified: () => setOtpOpen(true) })
 
     if (isbookingDataLoading || !bookingData) {
         return <ReviewSkeleton />;
@@ -56,6 +58,16 @@ export default function ReviewInfo({}) {
                     Confirm & Pay
                 </Button>
             )}
+            <PhoneOtpModal
+                open={otpOpen}
+                phone={bookingData.user.phoneNumber}
+                onClose={() => setOtpOpen(false)}
+                verifyOtp={(otp) => verifyPhoneOtp(bookingData.user.phoneNumber, otp, existingBookingId)}
+                onVerified={() => {
+                    setOtpOpen(false);
+                    startPayment({ bookingId: existingBookingId });
+                }}
+            />
         </div>
     );
 }
