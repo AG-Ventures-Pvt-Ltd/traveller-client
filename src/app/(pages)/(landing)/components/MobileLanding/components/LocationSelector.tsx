@@ -8,6 +8,7 @@ import { useSession } from 'next-auth/react';
 import MyImage from '@/common/ui/Image';
 import { useLocation } from '@/common/hooks/useLocation';
 import { useDepartureCity } from '@/common/hooks/useTripLocation';
+import CityOptions from '../../CityOptions';
 
 
 export interface CitiesResponse {
@@ -22,7 +23,7 @@ interface LocationSelectorProps {
     cityLoading: boolean;
 }
 
-interface City {
+export interface City {
     city: string;
     state: string;
     country: string;
@@ -41,11 +42,10 @@ const LocationSelector: React.FC<LocationSelectorProps> = ({
     // Start the top bar now; router.push alone gives no feedback until the server render lands.
     const navigate = (href: string) => { startNavProgress(); router.push(href); };
     const { data: session, status } = useSession();
-    const { locationDetails, setCityLocation, isLoading } = useLocation();
+    const { setCityLocation, isLoading } = useLocation();
     const [dropdownOpen, setDropdownOpen] = useState(false);
 
     const { city: displayCity, state: displayState } = useDepartureCity(cities.cities, cities.departureCity);
-    const displayAddress = locationDetails?.address || `${displayCity}, ${displayState}`;
 
     const handleCitySelect = (city: City) => {
         setCityLocation(city.latitude, city.longitude, {
@@ -67,9 +67,23 @@ const LocationSelector: React.FC<LocationSelectorProps> = ({
     };
 
     return (
-        <div className="flex items-center justify-between w-full px-4">
+        <div className="relative flex items-center justify-between w-full px-4">
+            {dropdownOpen && !isLoading && (
+                <>
+                    <div className="fixed inset-0 z-40" onClick={() => setDropdownOpen(false)} />
+                    <div className="absolute left-4 top-full z-50 mt-3">
+                        <CityOptions
+                            cities={cities.cities}
+                            loading={cityLoading}
+                            currentCity={displayCity}
+                            currentState={displayState}
+                            onSelect={handleCitySelect}
+                        />
+                    </div>
+                </>
+            )}
             <div className="flex items-center gap-3 flex-1">
-                <MapPinAreaIcon size={24} className="w-10 h-10 text-neutral-700 flex-shrink-0" weight="thin" />
+                <MapPinAreaIcon size={44} className="text-neutral-900 flex-shrink-0" weight="light" />
                 <div className="flex flex-col flex-1">
                     <span className="text-neutral-700 text-xs sm:text-sm font-medium">
                         Currently viewing for
@@ -86,69 +100,11 @@ const LocationSelector: React.FC<LocationSelectorProps> = ({
                                 <CaretDownIcon
                                     size={20}
                                     className={`transition-transform duration-300 ${dropdownOpen ? 'rotate-180' : ''}`}
-                                    weight="thin"
+                                    weight="regular"
                                 />
                             </button>
                         )}
 
-                        {dropdownOpen && !isLoading && (
-                            <div className="absolute top-full left-1/2 transform -translate-x-1/2 mt-3 bg-white rounded-lg shadow-lg z-50 w-72 overflow-hidden" style={{ border: '1px solid #448AFF' }}>
-                                {cityLoading ? (
-                                    <div className="p-4 text-black text-sm text-center">Loading cities...</div>
-                                ) : (
-                                    <div className="max-h-96 overflow-y-auto">
-                                        {locationDetails && (
-                                            <>
-                                                <div className="px-4 py-3 border-b border-gray-100" style={{ backgroundColor: '#f0f4ff' }}>
-                                                    <div className="flex items-start gap-2">
-                                                        <div className="flex-1">
-                                                            <div className="flex items-center gap-2 mb-1">
-                                                                <div className="w-2 h-2 rounded-full" style={{ backgroundColor: '#448AFF' }}></div>
-                                                                <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: '#448AFF' }}>Your Current Location</span>
-                                                            </div>
-                                                            <p className="text-sm font-bold text-black">
-                                                                {displayCity}, {displayState}
-                                                            </p>
-                                                            <p className="text-xs text-black mt-1 opacity-60">
-                                                                {displayAddress}
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <div className="px-4 py-2">
-                                                    <p className="text-xs font-semibold uppercase tracking-wide opacity-40" style={{ color: '#448AFF' }}>Other Locations</p>
-                                                </div>
-                                            </>
-                                        )}
-
-                                        {cities.cities.length > 0 ? (
-                                            cities.cities.map((city, idx) => (
-                                                <button
-                                                    key={idx}
-                                                    onClick={() => handleCitySelect(city)}
-                                                    className="w-full px-4 py-3 text-left transition-all border-b last:border-b-0 group"
-                                                    style={{ borderColor: '#f0f0f0', backgroundColor: 'transparent' }}
-                                                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#FFF9E6'}
-                                                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                                                >
-                                                    <p className="text-sm font-semibold text-black">
-                                                        {city.city}, {city.state}
-                                                    </p>
-                                                    <p className="text-xs text-black mt-0.5 opacity-50">
-                                                        {city.country}
-                                                    </p>
-                                                </button>
-                                            ))
-                                        ) : (
-                                            <div className="px-4 py-6 text-center text-black text-sm opacity-40">
-                                                No other locations available
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        )}
                     </div>
                 </div>
             </div>

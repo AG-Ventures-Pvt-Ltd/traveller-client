@@ -136,7 +136,7 @@ export default function TravelerDetailsCard({
 
                 <CustomInput
                     type="tel"
-                    placeholder="WhatsApp Number (we'll send a code)"
+                    placeholder="Phone Number"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     onBlur={() => handleBlur('phone')}

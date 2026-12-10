@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
-import type { LucideIcon } from 'lucide-react';
-import { ArrowUpRight, Instagram, Linkedin, Mail, MessageCircle, Phone, Youtube } from 'lucide-react';
+import type { ComponentType } from 'react';
+import Image from 'next/image';
+import { ArrowUpRight, Instagram, Linkedin, Mail, Phone, Youtube } from 'lucide-react';
 import Footer from '../(landing)/components/Footer/Footer';
 import MobileTopBar from '../(landing)/components/MobileLanding/components/MobileTopBar';
 
@@ -24,8 +25,12 @@ const SOCIALS = [
   { icon: Youtube, label: 'YouTube', href: 'https://www.youtube.com/@wondrrtrips' },
 ];
 
+const WhatsAppLogo = ({ className }: { className?: string }) => (
+  <Image src="/icons/whatsapp_logo.png" alt="" width={24} height={24} className={className} />
+);
+
 interface Channel {
-  icon: LucideIcon;
+  icon: ComponentType<{ className?: string }>;
   title: string;
   note: string;
   /** Brand tint for the card and its icon chip. */
@@ -36,11 +41,11 @@ interface Channel {
 
 const CHANNELS: Channel[] = [
   {
-    icon: MessageCircle,
+    icon: WhatsAppLogo,
     title: 'WhatsApp',
     note: 'Fastest reply',
     bg: 'bg-white',
-    chip: 'bg-[#D0EF65] text-neutral-900',
+    chip: 'bg-[#F3FCF5] text-neutral-900',
     links: [{ label: 'Start a chat', href: WHATSAPP_URL, external: true }],
   },
   {

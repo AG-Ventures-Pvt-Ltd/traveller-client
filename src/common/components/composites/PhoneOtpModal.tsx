@@ -1,13 +1,20 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { WhatsappLogoIcon } from '@phosphor-icons/react';
-import Modal from '@/common/ui/Modal';
-import Button from '@/common/ui/Buttons/Button';
+import { useEffect, useState } from 'react';
+import Image from 'next/image';
+import MobileModal from '@/common/ui/MobileModal';
+import Button from '@/common/components/atoms/Button';
+import OtpInput from '@/common/ui/OtpInput';
 import { baseAPI } from '@/services/baseApi';
 import { API_ENDPOINTS } from '@/common/constants/apiEndpoints';
 
-const RESEND_AFTER_SEC = 30;
+const RESEND_AFTER_SEC = 60;
+const MAX_RESENDS = 2;
+const CODE_VALID_MS = 10 * 60 * 1000; // server OTP expiry
+
+// ponytail: client-side only; the server's own limit is a 30s cooldown per number.
+// Module-level so closing/reopening the modal can't fire extra sends while a code is valid.
+const sends = new Map<string, { sentAt: number; resends: number }>();
 
 export const errorMessage = (error: unknown, fallback: string) =>
     (error as { response?: { data?: { message?: string } } })?.response?.data?.message
@@ -37,19 +44,28 @@ interface PhoneOtpModalProps {
     onVerified: () => void;
 }
 
+const secondsLeft = (phone: string) => {
+    const s = sends.get(phone);
+    return s ? Math.max(0, RESEND_AFTER_SEC - Math.floor((Date.now() - s.sentAt) / 1000)) : 0;
+};
+
 export default function PhoneOtpModal({ open, phone, onClose, sendOtp, verifyOtp, onVerified }: PhoneOtpModalProps) {
     const [otp, setOtp] = useState('');
     const [error, setError] = useState('');
     const [sending, setSending] = useState(false);
     const [verifying, setVerifying] = useState(false);
     const [resendIn, setResendIn] = useState(0);
-    const sentForOpen = useRef(false);
+    const [resendsLeft, setResendsLeft] = useState(MAX_RESENDS);
 
-    const send = async () => {
+    const send = async (isResend: boolean) => {
         setSending(true);
         setError('');
         try {
             await (sendOtp ? sendOtp() : sendPhoneOtp(phone));
+            const prev = sends.get(phone);
+            const resends = isResend ? (prev?.resends ?? 0) + 1 : 0;
+            sends.set(phone, { sentAt: Date.now(), resends });
+            setResendsLeft(MAX_RESENDS - resends);
             setResendIn(RESEND_AFTER_SEC);
         } catch (e) {
             setError(errorMessage(e, 'Could not send the code. Please try again.'));
@@ -58,28 +74,33 @@ export default function PhoneOtpModal({ open, phone, onClose, sendOtp, verifyOtp
         }
     };
 
-    // One send per opening; reset when closed.
+    // On open: send a code, unless one sent to this number is still valid.
     useEffect(() => {
-        if (open && !sentForOpen.current) {
-            sentForOpen.current = true;
-            setOtp('');
-            send();
+        if (!open) return;
+        setOtp('');
+        setError('');
+        const prev = sends.get(phone);
+        if (prev && Date.now() - prev.sentAt < CODE_VALID_MS) {
+            setResendsLeft(MAX_RESENDS - prev.resends);
+            setResendIn(secondsLeft(phone));
+        } else {
+            send(false);
         }
-        if (!open) sentForOpen.current = false;
-    }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [open, phone]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         if (resendIn <= 0) return;
-        const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
+        const t = setTimeout(() => setResendIn(secondsLeft(phone)), 1000);
         return () => clearTimeout(t);
-    }, [resendIn]);
+    }, [resendIn, phone]);
 
-    const verify = async () => {
-        if (otp.length !== 6) return;
+    const verify = async (code = otp) => {
+        if (!/^\d{6}$/.test(code) || verifying) return;
         setVerifying(true);
         setError('');
         try {
-            await verifyOtp(otp);
+            await verifyOtp(code);
+            sends.delete(phone);
             onVerified();
         } catch (e) {
             setError(errorMessage(e, 'Verification failed. Please try again.'));
@@ -89,46 +110,45 @@ export default function PhoneOtpModal({ open, phone, onClose, sendOtp, verifyOtp
     };
 
     return (
-        <Modal open={open} onClose={onClose} showButtons={false}>
-            <div className="flex flex-col gap-4 font-['Rubik']">
-                <div className="flex flex-col items-center gap-2 text-center">
-                    <WhatsappLogoIcon size={40} weight="fill" className="text-[#25D366]" />
-                    <h2 className="text-xl font-semibold">Verify your phone</h2>
-                    <p className="text-sm text-gray-600">
-                        {sending ? 'Sending a code on WhatsApp to' : 'Enter the 6-digit code we sent on WhatsApp to'}
-                        <br />
-                        <span className="font-semibold text-black">+91 {phone}</span>
-                    </p>
-                </div>
-
-                <input
-                    value={otp}
-                    onChange={(e) => { setOtp(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
-                    onKeyDown={(e) => e.key === 'Enter' && verify()}
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    placeholder="------"
-                    aria-label="Verification code"
-                    autoFocus
-                    className="w-full text-center text-2xl tracking-[0.5em] font-bold border-2 border-gray-300 rounded-lg py-3 focus:border-[#5a4eff] focus:outline-none"
+        <MobileModal isOpen={open} onClose={onClose} title="Verify your phone">
+            <div className="text-center">
+                <Image
+                    src="/icons/whatsapp_logo.png"
+                    alt="WhatsApp"
+                    width={56}
+                    height={56}
+                    className="mx-auto mb-4"
                 />
+                <p className="text-sm text-neutral-600 mb-5">
+                    {sending ? 'Sending a code on WhatsApp to ' : 'Enter the 6-digit code we sent on WhatsApp to '}
+                    <span className="font-semibold text-neutral-900">+91 {phone}</span>
+                </p>
 
-                {error && <p className="text-sm text-red-600 text-center">{error}</p>}
+                <OtpInput value={otp} onChange={(v) => { setOtp(v); setError(''); }} onComplete={verify} autoFocus />
 
-                <Button variant="yellow" fullWidth onClick={verify} disabled={otp.length !== 6 || verifying}>
+                {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
+
+                <Button
+                    onClick={() => verify()}
+                    fullWidth
+                    disabled={!/^\d{6}$/.test(otp) || verifying}
+                    className="!bg-[#EEA0FF] hover:!opacity-90 !text-black !rounded-xl font-semibold !mt-5 !py-4 !text-base"
+                >
                     {verifying ? 'Verifying...' : 'Verify & Continue'}
                 </Button>
 
-                <div className="text-center text-sm text-gray-600">
+                <div className="text-sm text-neutral-500 mt-3 py-1">
                     {resendIn > 0 ? (
-                        <>Resend code in <span className="font-semibold text-black">0:{String(resendIn).padStart(2, '0')}</span></>
-                    ) : (
-                        <button type="button" onClick={send} disabled={sending} className="text-[#5a4eff] underline font-medium disabled:opacity-50">
+                        <>Resend code in <span className="font-semibold text-neutral-900">{Math.floor(resendIn / 60)}:{String(resendIn % 60).padStart(2, '0')}</span></>
+                    ) : resendsLeft > 0 ? (
+                        <button type="button" onClick={() => send(true)} disabled={sending} className="text-[#5a4eff] underline font-medium disabled:opacity-50">
                             {sending ? 'Sending...' : 'Resend code'}
                         </button>
+                    ) : (
+                        <>Didn&apos;t get the code? Please try again in a few minutes.</>
                     )}
                 </div>
             </div>
-        </Modal>
+        </MobileModal>
     );
 }
