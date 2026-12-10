@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
+import OtpInput from '@/common/ui/OtpInput';
 import { signIn } from 'next-auth/react';
 import { rememberAuthIntent } from '@/common/components/AnalyticsIdentity';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -26,12 +27,11 @@ export default function OtpVerificationPage({
     const searchParams = useSearchParams();
     const redirectUrl = searchParams.get('redirectUrl') || '/';
     
-    const [otp, setOtp] = useState<string[]>(['', '', '', '', '', '']);
+    const [otp, setOtp] = useState('');
     const [timeLeft, setTimeLeft] = useState(300); // 5 minutes
     const [isResending, setIsResending] = useState(false);
     const [isVerifying, setIsVerifying] = useState(false);
     const [showPhonePrompt, setShowPhonePrompt] = useState(false);
-    const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
     const { refetch: checkPhoneExists } = useGetData<{ exists: boolean }>(
         API_ENDPOINTS.USER.VALIDATE_PHONE,
@@ -51,49 +51,11 @@ export default function OtpVerificationPage({
         return () => clearInterval(timer);
     }, [timeLeft]);
 
-    // Handle OTP input change
-    const handleOtpChange = (index: number, value: string) => {
-        if (!/^\d*$/.test(value)) return;
-
-        const newOtp = [...otp];
-        newOtp[index] = value.slice(-1);
-        setOtp(newOtp);
-
-        // Auto-focus next input
-        if (value && index < 5) {
-            inputRefs.current[index + 1]?.focus();
-        }
-    };
-
-    // Handle backspace
-    const handleKeyDown = (
-        index: number,
-        e: React.KeyboardEvent<HTMLInputElement>
-    ) => {
-        if (e.key === 'Backspace' && !otp[index] && index > 0) {
-            inputRefs.current[index - 1]?.focus();
-        }
-    };
-
-    // Handle paste
-    const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-        e.preventDefault();
-        const pastedData = e.clipboardData.getData('text').slice(0, 6);
-        if (!/^\d+$/.test(pastedData)) return;
-
-        const newOtp = pastedData.split('').concat(Array(6).fill(''));
-        setOtp(newOtp.slice(0, 6));
-
-        if (pastedData.length === 6) {
-            inputRefs.current[5]?.focus();
-        }
-    };
-
     // Verify OTP via next-auth signIn
     const handleVerifyOtp = async () => {
-        const otpCode = otp.join('');
+        const otpCode = otp;
 
-        if (otpCode.length !== 6) {
+        if (!/^\d{6}$/.test(otpCode)) {
             notify.error('Please enter all 6 digits');
             return;
         }
@@ -157,7 +119,7 @@ export default function OtpVerificationPage({
                 type: 'user',
             });
 
-            setOtp(['', '', '', '', '', '']);
+            setOtp('');
             setTimeLeft(300);
             notify.success('OTP resent successfully!');
         } catch (error) {
@@ -207,24 +169,8 @@ export default function OtpVerificationPage({
             </div>
 
             {/* OTP Input Fields */}
-            <div className="flex justify-center gap-3 mb-8">
-                {otp.map((digit, index) => (
-                    <input
-                        key={index}
-                        ref={(el) => {
-                            inputRefs.current[index] = el;
-                        }}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={1}
-                        value={digit}
-                        onChange={(e) => handleOtpChange(index, e.target.value)}
-                        onKeyDown={(e) => handleKeyDown(index, e)}
-                        onPaste={handlePaste}
-                        className="w-12 h-12 text-center text-2xl font-bold border-2 border-gray-300 rounded-lg focus:border-[#5a4eff] focus:outline-none transition-colors"
-                        placeholder="-"
-                    />
-                ))}
+            <div className="mb-8">
+                <OtpInput value={otp} onChange={setOtp} />
             </div>
 
             {/* Timer and Resend */}
@@ -253,7 +199,7 @@ export default function OtpVerificationPage({
                     type="button"
                     fullWidth
                     onClick={handleVerifyOtp}
-                    disabled={otp.some((digit) => !digit) || isVerifying}
+                    disabled={!/^\d{6}$/.test(otp) || isVerifying}
                     className="mb-4"
                 >
                     {isVerifying ? 'Verifying...' : 'Verify OTP'}

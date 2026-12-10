@@ -16,6 +16,10 @@ import GoogleSignInButton from './components/GoogleSignInButton';
 import Button from '@/common/ui/Buttons/Button';
 import { useGetData } from '@/services/useGetData';
 import PhoneNumberPromptPage from './components/PhoneNumberPrompt/PhoneNumberPromptPage';
+import PhoneOtpModal from '@/common/components/composites/PhoneOtpModal';
+import { baseAPI } from '@/services/baseApi';
+import { signIn } from 'next-auth/react';
+import { rememberAuthIntent } from '@/common/components/AnalyticsIdentity';
 
 export default function Page() {
 
@@ -23,7 +27,7 @@ export default function Page() {
   const searchParams = useSearchParams();
   const redirectUrl = searchParams.get('redirectUrl');
   const mode = searchParams.get('mode');
-  const method = searchParams.get('method') || 'otp'; // 'password' or 'otp'
+  const method = searchParams.get('method') || 'otp'; // 'password' | 'otp' | 'whatsapp' (login only)
 
   React.useEffect(() => {
     if (!mode) {
@@ -37,6 +41,7 @@ export default function Page() {
   const [showOtpVerification, setShowOtpVerification] = useState(false);
   const [otpEmail, setOtpEmail] = useState<string>('');
   const [showPhonePrompt, setShowPhonePrompt] = useState(false);
+  const [whatsappPhone, setWhatsappPhone] = useState<string | null>(null);
 
   const { refetch: checkPhoneExists } = useGetData<{ exists: boolean }>(
     API_ENDPOINTS.USER.VALIDATE_PHONE,
@@ -51,6 +56,16 @@ export default function Page() {
     setErrorMessage(null);
 
     if (isLogin) {
+
+      if (method === 'whatsapp') {
+        const mobile = ((values as LoginValues).phone || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+        if (!/^[6-9]\d{9}$/.test(mobile)) {
+          setErrorMessage('Please enter a valid 10-digit mobile number');
+          return;
+        }
+        setWhatsappPhone(mobile); // opens the OTP modal, which sends the code
+        return;
+      }
 
       if (method === 'otp' && !showOtpVerification) {
         try {
@@ -197,6 +212,17 @@ export default function Page() {
               <div className='w-full flex flex-col gap-3'>
                 <GoogleSignInButton isLogin={isLogin} redirectTo={redirectUrl || '/'} />
               </div>
+              {isLogin && (
+                <a
+                  onClick={() => {
+                    setErrorMessage(null);
+                    router.push(`/auth?mode=login&method=${method === 'whatsapp' ? 'otp' : 'whatsapp'}${redirectUrl ? `&redirectUrl=${encodeURIComponent(redirectUrl)}` : ''}`);
+                  }}
+                  className="text-center text-[#5a4eff] text-sm font-['Rubik'] underline cursor-pointer"
+                >
+                  {method === 'whatsapp' ? 'Log in with email instead' : 'Log in with WhatsApp instead'}
+                </a>
+              )}
               {/* <div className="flex justify-center gap-2 text-sm font-['Rubik']">
                 <span className="text-black">Try {method === 'password' ? 'OTP' : 'Password'} instead?</span>
                 <a
@@ -224,6 +250,18 @@ export default function Page() {
           )}
         />
       </div>
+      <PhoneOtpModal
+        open={!!whatsappPhone}
+        phone={whatsappPhone || ''}
+        onClose={() => setWhatsappPhone(null)}
+        sendOtp={() => baseAPI.post(API_ENDPOINTS.USER.LOGIN_WHATSAPP_OTP, { phone: whatsappPhone })}
+        verifyOtp={async (otp) => {
+          rememberAuthIntent('otp');
+          const result = await signIn('credentials', { provider: 'whatsapp', phone: whatsappPhone, otp, redirect: false });
+          if (result?.error) throw new Error(result.error);
+        }}
+        onVerified={() => router.push(redirectUrl || '/')}
+      />
     </div>
   );
 }

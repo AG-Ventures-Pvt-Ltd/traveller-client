@@ -3,6 +3,7 @@
 export interface LoginValues {
   emailOrUsername: string;
   password: string;
+  phone?: string;
 }
 
 export interface SignupValues {
